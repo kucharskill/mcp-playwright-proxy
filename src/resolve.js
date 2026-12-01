@@ -1,8 +1,8 @@
 import spawn from 'cross-spawn';
 import { fileURLToPath } from 'node:url';
 import { createJob } from './job.js';
-import { milliseconds } from './meta.js';
-export async function resolveLatest(name) {
+export async function resolveLatest() {
+  const name = '@playwright/mcp';
   const job = await createJob();
   return new Promise((resolve, reject) => {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_(package|call)$/i.test(key)));
@@ -13,11 +13,9 @@ export async function resolveLatest(name) {
     const finish = (error, value) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
       job.close();
       error ? reject(error) : resolve(value);
     };
-    const timer = setTimeout(() => { child.kill('SIGKILL'); finish(new Error(`Timed out resolving ${name}`)); }, milliseconds('PW_PROXY_STARTUP_MS', 180000));
     child.stdin.on('error', error => finish(error));
     child.once('spawn', () => { try { job.assign(child.pid); child.stdin.write(JSON.stringify({ method: 'proxy/gate' }) + '\n'); } catch (error) { child.kill(); finish(error); } });
     child.once('error', error => finish(error));

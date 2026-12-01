@@ -3,8 +3,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ListRootsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { fileURLToPath } from 'node:url';
 import { createJob } from './job.js';
-import { info, milliseconds } from './meta.js';
+import { info } from './meta.js';
 import { LosslessCatalogSchema } from './catalog.js';
+
+const requestOptions = { timeout: 2147483647, maxTotalTimeout: 2147483647 };
 
 class DiscoveryClient extends Client {
   request(request, schema, options) {
@@ -32,27 +34,23 @@ export async function connect(args, { cwd = process.cwd(), protect = true, roots
     cwd, env: { ...env, PW_PROXY_HOST: JSON.stringify({ args, cwd, protect, originalHostEnv: env.PW_PROXY_HOST }) }, stderr: 'inherit',
   });
   transport.protect = protect;
-  let protocolVersion;
-  transport.setProtocolVersion = version => { protocolVersion = version; };
   const client = new DiscoveryClient(info, { capabilities: { roots: { listChanged: true } } });
   client.setRequestHandler(ListRootsRequestSchema, () => roots?.() ?? { roots: [] });
   // Notifications are registered below using their protocol schemas.
   const { ToolListChangedNotificationSchema } = await import('@modelcontextprotocol/sdk/types.js');
   client.setNotificationHandler(ToolListChangedNotificationSchema, () => changed?.());
   client.onclose = () => disconnected?.();
-  try { await client.connect(transport, { timeout: milliseconds('PW_PROXY_STARTUP_MS', 180000) }); }
+  try { await client.connect(transport, requestOptions); }
   catch (error) { await transport.close(); throw error; }
   return {
-    client, pid: transport.pid,
-    identity: () => ({ protocolVersion, serverInfo: client.getServerVersion(), capabilities: client.getServerCapabilities(),
-      ...(client.getInstructions() ? { instructions: client.getInstructions() } : {}) }),
+    client,
     list: async () => {
       const tools = [];
       const seen = new Set();
       let result;
       let cursor;
       do {
-        const page = await client.listTools(cursor ? { cursor } : {}, { timeout: milliseconds('PW_PROXY_REQUEST_MS', 180000) });
+        const page = await client.listTools(cursor ? { cursor } : {}, requestOptions);
         result = { ...result, ...page };
         tools.push(...page.tools);
         cursor = page.nextCursor;
@@ -64,7 +62,7 @@ export async function connect(args, { cwd = process.cwd(), protect = true, roots
       return { ...complete, tools };
     },
     // No protocol timeout here: a client timeout must not release active execution.
-    call: params => client.callTool(params, undefined, { timeout: 2147483647, maxTotalTimeout: 2147483647 }),
+    call: params => client.callTool(params, undefined, requestOptions),
     close: () => client.close(),
   };
 }

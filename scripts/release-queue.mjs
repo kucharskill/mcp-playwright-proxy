@@ -73,7 +73,7 @@ async function main() {
       const archive = JSON.parse(readFileSync(resolve(directory,'.tmp/releases/archive.json')));
       const smoke = resolve(directory,'.tmp/packed');
       run('npm',['install','--prefix',smoke,'--ignore-scripts',resolve(directory,'.tmp/releases',archive.filename)],directory);
-      console.log(run(process.execPath,['--test','test/adapter-cache.test.js'],directory,{ PW_TEST_PACKAGE: resolve(smoke,'node_modules/mcp-playwright-proxy') }));
+      console.log(run(process.execPath,['--test','test/server.test.js'],directory,{ PW_TEST_PACKAGE: resolve(smoke,'node_modules/mcp-playwright-proxy') }));
       console.log(run(process.execPath,['scripts/publish.mjs'],directory,{GITHUB_REF_NAME:tag}));
       if (!existingTag) { git(['tag',tag,assigned]); git(['push','origin',`refs/tags/${tag}`]); }
       run('gh',['release','create',tag,'--verify-tag','--title',tag,'--notes',`Source commit: ${source}\n\nhttps://github.com/kucharskill/mcp-playwright-proxy/commit/${source}`],root);

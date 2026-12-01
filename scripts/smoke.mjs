@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 const entry = resolve(process.argv[2] ?? 'src/cli.js');
-const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env: { ...process.env, PW_PROXY_RUNNER: 'local' }, stderr: 'inherit' });
+const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env: process.env, stderr: 'inherit' });
 const client = new Client({ name: 'package-smoke', version: '1' });
 try {
   await client.connect(transport, { timeout: 180000 });

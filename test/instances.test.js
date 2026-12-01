@@ -30,14 +30,13 @@ test('schema adds routing without changing the upstream schema', () => {
   assert.deepEqual(withInstance(tool).inputSchema.required, ['target', 'instanceId']);
   assert.equal(tool.inputSchema.properties.instanceId, undefined);
 });
-test('instances route and strip instanceId; list never renews idle expiry', async () => {
+test('instances route and strip instanceId; list leaves connections open', async () => {
   const { manager, connections } = fixture();
   try {
-    const a = await manager.start({ idleTimeoutMs: 1000 });
-    const b = await manager.start({ mode: 'extension', idleTimeoutMs: 0 });
-    const expiry = manager.list()[0].expiresAt;
+    const a = await manager.start({});
+    const b = await manager.start({ mode: 'extension' });
     await sleep(5); manager.list();
-    assert.equal(manager.list()[0].expiresAt, expiry);
+    assert.equal(connections[0].closed, false);
     await manager.call('browser_navigate', { instanceId: b.instanceId, url: 'https://example.com' });
     assert.deepEqual(connections[1].calls, [{ name: 'browser_navigate', arguments: { url: 'https://example.com' } }]);
     assert.equal(connections[0].calls.length, 0);
@@ -49,7 +48,7 @@ test('instances route and strip instanceId; list never renews idle expiry', asyn
 });
 test('queue is serial, retains running work, stop drains it and rejects new work', async () => {
   const { manager, connections } = fixture();
-  const a = await manager.start({ idleTimeoutMs: 15 });
+  const a = await manager.start({});
   let release;
   connections[0].call = async request => {
     connections[0].calls.push(request);
@@ -67,11 +66,11 @@ test('queue is serial, retains running work, stop drains it and rejects new work
   assert.equal(connections[0].closed, true);
   assert.equal(connections[0].calls.length, 2);
 });
-test('idle expiry closes once; same ID cannot restart; browser_close safely detaches', async () => {
+test('explicit stop closes once; same ID cannot restart; browser_close safely detaches', async () => {
   const { manager, connections } = fixture();
-  const a = await manager.start({ idleTimeoutMs: 15 });
-  await sleep(50);
-  assert.equal(manager.list()[0].reason, 'idle-expired');
+  const a = await manager.start({});
+  await manager.stop(a.instanceId);
+  assert.equal(manager.list()[0].reason, 'explicit-stop');
   assert.throws(() => manager.call('browser_snapshot', { instanceId: a.instanceId }));
   const b = await manager.start({ mode: 'extension' });
   await manager.call('browser_close', { instanceId: b.instanceId });
@@ -82,7 +81,7 @@ test('idle expiry closes once; same ID cannot restart; browser_close safely deta
 });
 test('operation failure releases queue and does not replay', async () => {
   const { manager, connections } = fixture();
-  const a = await manager.start({ idleTimeoutMs: 0 });
+  const a = await manager.start({});
   let calls = 0;
   connections[0].call = async () => { if (++calls === 1) throw new Error('failed'); return { content: [] }; };
   await assert.rejects(manager.call('click', { instanceId: a.instanceId }), /failed/);
@@ -102,7 +101,7 @@ test('shutdown during startup closes the late connection', async () => {
 });
 test('forced stop interrupts work without waiting for the queue', async () => {
   const { manager, connections } = fixture();
-  const a = await manager.start({ idleTimeoutMs: 0 });
+  const a = await manager.start({});
   let rejectCall;
   connections[0].call = () => new Promise((_resolve, reject) => { rejectCall = reject; });
   connections[0].close = async () => { rejectCall(new Error('connection closed')); };

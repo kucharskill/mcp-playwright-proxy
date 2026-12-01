@@ -6,7 +6,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 const configPath = process.env.PW_FIXTURE_CONFIG;
 const config = () => JSON.parse(readFileSync(configPath, 'utf8'));
 const initial = config();
-const record = event => appendFileSync(initial.events, JSON.stringify({ event }) + '\n');
+const record = (event, details = {}) => appendFileSync(initial.events, JSON.stringify({ event, ...details }) + '\n');
 record('start');
 const server = new Server({ name: 'fixture-worker', version: initial.version }, { capabilities: { tools: { listChanged: true } }, instructions: 'Fixture instructions' });
 let timer;
@@ -17,7 +17,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     inputSchema: { type: 'object', properties: { delay: { type: 'number' } } }, annotations: { readOnlyHint: true, ...config().extraAnnotations }, ...config().extraToolFields }] };
 });
 server.setRequestHandler(CallToolRequestSchema, async request => {
-  record('call'); clearTimeout(timer);
+  record('call', { hasInstanceId: 'instanceId' in (request.params.arguments ?? {}) }); clearTimeout(timer);
+  if (request.params.name === 'fail') { idle(); throw new Error('Fixture failure'); }
   if (request.params.arguments?.delay) await sleep(request.params.arguments.delay);
   if (request.params.name === 'update') {
     writeFileSync(configPath, JSON.stringify({ ...config(), tool: 'updated_tool' }));

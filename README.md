@@ -9,7 +9,7 @@ Each instance has its own settings and an `instanceId`. Use that ID to choose wh
 - Configure one MCP server for all your browser workflows, with the browser and mode selected when you start an instance.
 - Start new instances with the latest official Playwright MCP release, while ongoing work keeps its current browser session.
 - Keep several instances open with different settings and route actions using their instance IDs.
-- Let idle instances close automatically, or keep them open for longer tasks.
+- Close an instance when finished or keep it open for ongoing work.
 
 ## Setup
 
@@ -27,6 +27,9 @@ Add this entry to your MCP client:
   }
 }
 ```
+
+> [!TIP]
+> To limit the impact of duplicate and orphaned MCP processes in applications such as Codex, Claude Code, etc., we recommend running this server through [mcpLazyProxy](https://github.com/kucharskill/mcpLazyProxy).
 
 ## Start a browser
 
@@ -63,7 +66,6 @@ The browser tools come from the official [Playwright MCP](https://github.com/mic
 | `userDataDir` | Use a specific browser data directory; choose this or `isolated` |
 | `profileDirName` | Select a browser profile in extension mode |
 | `allowUnrestrictedFileAccess` | Allow access to files outside the workspace |
-| `idleTimeoutMs` | Close after inactivity; default 30 minutes, `0` keeps the instance open |
 
 For example, pass a hostname mapping as a browser argument:
 
@@ -101,12 +103,12 @@ Use `mode: "launch"` for the browser used with a window or headless. Settings pe
 
 Reuse an instance while its settings suit the task. Actions within an instance run in order; separate instances can work concurrently. Coordinate tab selection when sharing an instance across tasks.
 
-Instances close after 30 minutes of inactivity by default. Start a new instance if one has expired. To interrupt a stuck instance, call `browser_instance_stop` with `force: true`.
+To interrupt a stuck instance, call `browser_instance_stop` with `force: true`.
 
 Generated temporary files and browser output use the system temporary directory: `%TEMP%\playwright` on Windows.
 
 ## Updates
 
-New instances use the latest official Playwright MCP. Existing instances keep their browser state and version until closed. Reconnect your MCP client to load an updated proxy.
+New instances use the latest official Playwright MCP. Existing instances keep their browser state and version until closed. A new server process loads an updated proxy.
 
 MIT licensed.

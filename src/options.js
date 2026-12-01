@@ -12,7 +12,6 @@ export const optionsSchema = z.object({
   userDataDir: z.string().min(1).optional(),
   profileDirName: z.string().min(1).optional(),
   allowUnrestrictedFileAccess: z.boolean().default(false),
-  idleTimeoutMs: z.number().int().min(0).max(2147483647).default(1800000),
 }).strict().superRefine((o, ctx) => {
   if (o.mode === 'extension' && o.args !== undefined) ctx.addIssue({ code: 'custom', message: 'args applies only to launch mode' });
   if (o.mode === 'extension' && (o.headless !== undefined || o.isolated !== undefined)) ctx.addIssue({ code: 'custom', message: 'headless and isolated apply only to launch mode' });

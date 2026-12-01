@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 const name = process.argv[2];
-if (!['@playwright/mcp', 'mcp-playwright-proxy'].includes(name)) throw new Error('Unsupported package');
+if (name !== '@playwright/mcp') throw new Error('Unsupported package');
 for (const bin of (process.env.PATH ?? process.env.Path ?? '').split(delimiter)) {
   if (!bin || !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(bin)) continue;
   const root = resolve(dirname(bin), name);
