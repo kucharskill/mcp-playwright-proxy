@@ -6,6 +6,7 @@ import { optionsSchema, upstreamArgs, withInstance } from '../src/options.js';
 function fixture() {
   const connections = [];
   const manager = new Instances({
+    defaults: { get: async () => null },
     resolve: async () => ({ entry: 'fixture', version: '1' }),
     open: async (_args, config) => {
       const c = { config, calls: [], closed: false, list: async () => ({ tools: [{ name: 'browser_snapshot', inputSchema: { type: 'object', properties: {} } }] }),

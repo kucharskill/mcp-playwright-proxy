@@ -17,7 +17,7 @@ async function setup(t) {
   const events = resolve(dir, 'events.jsonl');
   await writeFile(events, '');
   await writeFile(file, JSON.stringify({ events, version: '1', tool: 'fixture_tool' }));
-  const env = { ...process.env, PW_FIXTURE_CONFIG: file, PW_PROXY_DISCOVERY_CACHE_DIR: resolve(dir, 'cache') };
+  const env = { ...process.env, PW_PROXY_CONFIG_DIR: resolve(dir, 'settings'), PW_FIXTURE_CONFIG: file, PW_PROXY_DISCOVERY_CACHE_DIR: resolve(dir, 'cache') };
   const connections = [];
   t.after(async () => { for (const close of connections) await close(); await rm(dir, { recursive: true, force: true }); });
   return { dir, file, events: async () => (await readFile(events, 'utf8')).split('\n').filter(Boolean).map(JSON.parse),
@@ -56,8 +56,8 @@ test('SDK client receives the complete extended public result unchanged on cold/
   const cold = await first.client.request({ method: 'tools/list' }, ResultSchema);
   assert.ok(ListToolsResultSchema.safeParse(cold).success);
   for (const [name, value] of Object.entries(fields)) assert.deepEqual(cold[name], value);
-  assert.deepEqual(cold.tools.slice(0, 3).map(x => x.name), ['browser_instance_start', 'browser_instance_list', 'browser_instance_stop']);
-  const upstream = cold.tools[3];
+  assert.deepEqual(cold.tools.slice(0, 4).map(x => x.name), ['browser_instance_start', 'browser_instance_list', 'browser_instance_stop', 'setup_default_browser']);
+  const upstream = cold.tools[4];
   assert.equal(upstream.annotations.vendorHint, 'keep');
   assert.deepEqual(upstream.vendorExtension, { keep: true });
   assert.ok(upstream.inputSchema.required.includes('instanceId'));
@@ -183,4 +183,26 @@ test('caller cancellation does not replay or pretend backend work finished', asy
   assert.equal(events.filter(x => x.event === 'call').length, 1);
   assert.equal(events.filter(x => x.event === 'finished').length, 1);
   assert.deepEqual(await client.ping(), {});
+});
+
+test('SDK setup_default_browser reads, persists across workers and resets without an upstream instance', async t => {
+  const s = await setup(t);
+  const first = await s.open({ PW_TEST_EXTENDED_WORKER: '1' });
+  assert.ok((await first.client.listTools()).tools.some(tool => tool.name === 'setup_default_browser'));
+  const call = async (client, args) => {
+    const result = await client.callTool({ name: 'setup_default_browser', arguments: args });
+    assert.ok(!result.isError, JSON.stringify(result));
+    return JSON.parse(result.content[0].text);
+  };
+  const empty = await call(first.client, {});
+  assert.equal(empty.extension.configured, false);
+  const path = resolve('.tmp/fixture-browser');
+  assert.equal((await call(first.client, {mode:'extension', executablePath:path})).extension.executablePath, path);
+  await first.client.close();
+  const second = await s.open({ PW_TEST_EXTENDED_WORKER: '1' });
+  assert.equal((await call(second.client, {})).extension.executablePath, path);
+  assert.deepEqual(await call(second.client, {mode:'extension', executablePath:null}), empty);
+  const bad = await second.client.callTool({ name:'setup_default_browser', arguments:{mode:'launch'} });
+  assert.equal(bad.isError, true);
+  assert.equal((await s.events()).filter(x => x.event === 'start').length, 1);
 });

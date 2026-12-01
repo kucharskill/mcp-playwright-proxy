@@ -85,6 +85,18 @@ browser_instance_start({ mode: "extension" })
 
 Follow the extension's connection prompt. Set `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in your MCP client's environment if using token authentication. Stopping the instance disconnects automation and leaves your browser open.
 
+## Default browsers
+
+Choose a browser once for each mode and reuse it across projects:
+
+```js
+setup_default_browser({ mode: "extension", executablePath: "D:/Browsers/Thorium/thorium.exe" })
+setup_default_browser({}) // Show both modes and their current defaults.
+setup_default_browser({ mode: "extension", executablePath: null }) // Restore the built-in choice.
+```
+
+Use `mode: "launch"` for the browser used with a window or headless. Settings persist for your user account. New instances use the saved executable unless you supply `browser` or `executablePath` at startup. The built-in choices are Edge for launch and Chrome for extension.
+
 ## Working with instances
 
 Reuse an instance while its settings suit the task. Actions within an instance run in order; separate instances can work concurrently. Coordinate tab selection when sharing an instance across tasks.

@@ -1,3 +1,4 @@
+import { BrowserDefaults } from './defaults.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,8 +9,8 @@ import { resolveLatest } from './resolve.js';
 import { log } from './meta.js';
 
 export class Instances {
-  constructor({ resolve = () => resolveLatest('@playwright/mcp'), open = connect, cwd = process.cwd(), roots, changed, stateChanged = () => {} } = {}) {
-    Object.assign(this, { resolve, open, cwd, roots, changed, stateChanged });
+  constructor({ defaults = new BrowserDefaults(), resolve = () => resolveLatest('@playwright/mcp'), open = connect, cwd = process.cwd(), roots, changed, stateChanged = () => {} } = {}) {
+    Object.assign(this, { defaults, resolve, open, cwd, roots, changed, stateChanged });
     this.items = new Map();
     this.closed = false;
     this.pending = 0;
@@ -46,6 +47,10 @@ export class Instances {
   async start(input) {
     if (this.closed) throw new Error('Worker is closing');
     const options = optionsSchema.parse(input);
+    if (!options.browser && !options.executablePath) {
+      const path = await this.defaults.get(options.mode);
+      if (path) options.executablePath = path;
+    }
     const item = { instanceId: randomUUID(), state: 'starting', options, queue: Promise.resolve(), pending: 0 };
     this.items.set(item.instanceId, item);
     this.stateChanged();
