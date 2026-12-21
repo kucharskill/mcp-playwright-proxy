@@ -63,7 +63,7 @@ test('server routes instances, strips routing IDs, stops explicitly and never re
   assert.notEqual(first.instanceId,second.instanceId);
   await call(client,'fixture_tool',{instanceId:second.instanceId});
   const bad=await client.callTool({name:'fail',arguments:{instanceId:first.instanceId}});assert.equal(bad.isError,true);
-  const calls=(await s.events()).filter(x=>x.event==='call');assert.equal(calls.length,2);assert.ok(calls.every(x=>!x.hasInstanceId));
+  const calls=(await s.events()).filter(x=>x.event==='call');assert.equal(calls.length,3);assert.ok(calls.every(x=>!x.hasInstanceId));
   await call(client,'browser_instance_stop',{instanceId:first.instanceId});
   const stale=await client.callTool({name:'fixture_tool',arguments:{instanceId:first.instanceId}});assert.equal(stale.isError,true);
   await call(client,'fixture_tool',{instanceId:second.instanceId});
@@ -77,4 +77,21 @@ test('client cancellation leaves a running operation in its instance queue witho
   await call(client,'fixture_tool',{instanceId});
   const events=await s.events();
   assert.deepEqual(events.filter(x=>['call','finished'].includes(x.event)).map(x=>x.event),['call','finished','call','finished']);
+});
+
+test('SDK extension start connects through tabs with the saved profile and returns connection errors immediately',async t=>{
+  const s=await setup(t);const client=await s.open();
+  const path=resolve('.tmp/portable-browser');
+  await call(client,'setup_default_browser',{mode:'extension',executablePath:path,profileDirName:'Profile 6'});
+  const saved=await call(client,'setup_default_browser');assert.equal(saved.extension.profileDirName,'Profile 6');
+  const started=await call(client,'browser_instance_start',{mode:'extension'});
+  assert.equal(started.state,'open');assert.ok(started.tabs.content.length);
+  const details=JSON.parse(started.tabs.content[0].text);
+  assert.equal(details.browserArgs[details.browserArgs.indexOf('--executable-path')+1],path);
+  assert.equal(details.browserArgs[details.browserArgs.indexOf('--profile-dir-name')+1],'Profile 6');
+  const config=JSON.parse(await readFile(s.file,'utf8'));await writeFile(s.file,JSON.stringify({...config,failTabs:true}));
+  const failed=await client.callTool({name:'browser_instance_start',arguments:{mode:'extension'}});
+  assert.equal(failed.isError,true);assert.match(failed.content[0].text,/Fixture connection failure/);
+  const instances=await call(client,'browser_instance_list');assert.equal(instances.filter(x=>x.state==='open').length,1);
+  assert.equal((await s.events()).filter(x=>x.event==='call').length,2);
 });

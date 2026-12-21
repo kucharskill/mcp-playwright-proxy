@@ -38,7 +38,7 @@ test('instances route and strip instanceId; list leaves connections open', async
     await sleep(5); manager.list();
     assert.equal(connections[0].closed, false);
     await manager.call('browser_navigate', { instanceId: b.instanceId, url: 'https://example.com' });
-    assert.deepEqual(connections[1].calls, [{ name: 'browser_navigate', arguments: { url: 'https://example.com' } }]);
+    assert.deepEqual(connections[1].calls, [{ name: 'browser_tabs', arguments: { action: 'list' } }, { name: 'browser_navigate', arguments: { url: 'https://example.com' } }]);
     assert.equal(connections[0].calls.length, 0);
     assert.equal(connections[0].config.protect, true);
     assert.equal(connections[1].config.protect, false);
@@ -75,7 +75,7 @@ test('explicit stop closes once; same ID cannot restart; browser_close safely de
   const b = await manager.start({ mode: 'extension' });
   await manager.call('browser_close', { instanceId: b.instanceId });
   await sleep(5);
-  assert.equal(connections[1].calls.length, 0);
+  assert.equal(connections[1].calls.length, 1);
   assert.equal(connections[1].closed, true);
   await manager.close();
 });
@@ -149,4 +149,35 @@ test('browser arguments preserve boundaries in independent configs and clean up 
   manager.open = async () => { throw new Error('fixture startup failure'); };
   await assert.rejects(manager.start({ args }), /fixture startup failure/);
   assert.deepEqual(await readdir(parent), before);
+});
+
+test('extension start waits for initial tabs and returns them; launch stays lazy', async () => {
+  const {manager,connections}=fixture();
+  let release;
+  const open=manager.open;
+  manager.open=async (...args)=>{const c=await open(...args);c.call=async request=>{c.calls.push(request);return new Promise(resolve=>{release=resolve;});};return c;};
+  try {
+    const starting=manager.start({mode:'extension'});
+    for(let i=0;!release&&i<100;i++)await sleep(1);
+    assert.ok(release);
+    assert.equal(manager.list()[0].state,'starting');
+    assert.deepEqual(connections[0].calls,[{name:'browser_tabs',arguments:{action:'list'}}]);
+    const tabs={content:[{type:'text',text:'- 0: (current) Test tab'}]};
+    release(tabs);
+    const result=await starting;
+    assert.equal(result.state,'open');assert.deepEqual(result.tabs,tabs);
+    await manager.start({mode:'launch'});
+    assert.equal(connections[1].calls.length,0);
+  } finally {await manager.close();}
+});
+
+test('failed initial extension connection closes its executor without retry',async()=>{
+  const {manager,connections}=fixture();let attempts=0;
+  const open=manager.open;
+  manager.open=async (...args)=>{const c=await open(...args);c.call=async()=>{attempts++;return {isError:true,content:[{type:'text',text:'Fixture extension timeout'}]};};return c;};
+  try {
+    await assert.rejects(manager.start({mode:'extension'}),/Fixture extension timeout/);
+    assert.equal(attempts,1);assert.equal(connections[0].closed,true);
+    assert.equal(manager.list()[0].state,'closed');assert.equal(manager.list()[0].reason,'startup-failed');
+  } finally {await manager.close();}
 });

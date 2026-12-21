@@ -8,9 +8,12 @@ const executablePath = z.string().min(1).refine(isAbsolute, 'Use an absolute bro
 export const defaultsSchema = z.object({
   mode: z.enum(['launch', 'extension']).optional(),
   executablePath: executablePath.nullable().optional(),
+  profileDirName: z.string().min(1).optional(),
 }).strict().superRefine((value, ctx) => {
+  if (value.profileDirName !== undefined && (value.mode !== 'extension' || !value.executablePath)) ctx.addIssue({ code: 'custom', message: 'profileDirName requires an extension executablePath' });
   if ((value.mode === undefined) !== (value.executablePath === undefined)) ctx.addIssue({ code: 'custom', message: 'Supply both mode and executablePath, or neither to list defaults' });
 });
+const savedBrowserSchema = z.object({ executablePath, profileDirName: z.string().min(1).optional() }).strict();
 export function defaultsDirectory(env = process.env) {
   const base = platform() === 'win32' ? env.APPDATA ?? join(homedir(), 'AppData', 'Roaming')
     : platform() === 'darwin' ? join(homedir(), 'Library', 'Application Support') : env.XDG_CONFIG_HOME ?? join(homedir(), '.config');
@@ -21,7 +24,7 @@ export class BrowserDefaults {
   async get(mode) {
     try {
       const value = JSON.parse(await readFile(join(this.directory, `${mode}.json`), 'utf8'));
-      return executablePath.parse(value.executablePath);
+      return savedBrowserSchema.parse(value);
     } catch (error) { if (error.code === 'ENOENT') return null; throw new Error(`Cannot read ${mode} browser default: ${error.message}`); }
   }
   async setup(input = {}) {
@@ -33,15 +36,16 @@ export class BrowserDefaults {
         await mkdir(this.directory, { recursive: true, mode: 0o700 });
         const temporary = `${path}.${randomUUID()}.tmp`;
         try {
-          await writeFile(temporary, JSON.stringify({ executablePath: options.executablePath }), { mode: 0o600, flag: 'wx' });
+          await writeFile(temporary, JSON.stringify({ executablePath: options.executablePath, ...(options.profileDirName !== undefined ? { profileDirName: options.profileDirName } : {}) }), { mode: 0o600, flag: 'wx' });
+          savedBrowserSchema.parse(JSON.parse(await readFile(temporary, 'utf8')));
           await rename(temporary, path);
         } finally { await unlink(temporary).catch(() => {}); }
       }
     }
     const result = {};
     for (const mode of ['launch', 'extension']) {
-      const path = await this.get(mode);
-      result[mode] = { configured: path !== null, executablePath: path, defaultBrowser: path === null ? (mode === 'launch' ? 'msedge' : 'chrome') : null };
+      const saved = await this.get(mode);
+      result[mode] = { configured: saved !== null, executablePath: saved?.executablePath ?? null, defaultBrowser: saved === null ? (mode === 'launch' ? 'msedge' : 'chrome') : null, ...(saved?.profileDirName !== undefined ? { profileDirName: saved.profileDirName } : {}) };
     }
     return result;
   }

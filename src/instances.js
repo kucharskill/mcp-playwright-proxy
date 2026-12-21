@@ -46,8 +46,11 @@ export class Instances {
     if (this.closed) throw new Error('Worker is closing');
     const options = optionsSchema.parse(input);
     if (!options.browser && !options.executablePath) {
-      const path = await this.defaults.get(options.mode);
-      if (path) options.executablePath = path;
+      const saved = await this.defaults.get(options.mode);
+      if (saved) {
+        options.executablePath = saved.executablePath;
+        if (options.mode === 'extension' && options.profileDirName === undefined) options.profileDirName = saved.profileDirName;
+      }
     }
     const item = { instanceId: randomUUID(), state: 'starting', options, queue: Promise.resolve(), pending: 0 };
     this.items.set(item.instanceId, item);
@@ -56,10 +59,17 @@ export class Instances {
       item.connection = connection;
       item.version = version;
       if (this.catalogVersion && this.catalogVersion !== version) this.changed?.();
-      if (this.closed || item.state !== 'starting') { await connection.close(); throw new Error('Instance closed during startup'); }
+      if (this.closed || item.state !== 'starting') throw new Error('Instance closed during startup');
+      let tabs;
+      if (options.mode === 'extension') {
+        tabs = await connection.call({ name: 'browser_tabs', arguments: { action: 'list' } });
+        if (tabs.isError) throw new Error(tabs.content?.filter(x => x.type === 'text').map(x => x.text).join('\n') || 'Extension connection failed');
+        if (this.closed || item.state !== 'starting') throw new Error('Instance closed during startup');
+      }
       item.state = 'open';
-      return this.describe(item);
+      return { ...this.describe(item), ...(tabs ? { tabs } : {}) };
     } catch (error) {
+      await item.connection?.close().catch(() => {});
       item.state = 'closed'; item.reason = 'startup-failed'; throw error;
     }
   }

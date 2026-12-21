@@ -85,19 +85,25 @@ Keep an argument containing spaces in a single array item. Available flags depen
 browser_instance_start({ mode: "extension" })
 ```
 
-Follow the extension's connection prompt. Set `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in your MCP client's environment if using token authentication. Stopping the instance disconnects automation and leaves your browser open.
+Starting an extension instance requests the connection immediately. After the extension connects, the start response includes the initial tab list in `tabs`.
+
+Set `PLAYWRIGHT_MCP_EXTENSION_TOKEN` in your MCP client's environment if using token authentication. Stopping the instance disconnects automation and leaves your browser open.
 
 ## Default browsers
 
 Choose a browser once for each mode and reuse it across projects:
 
 ```js
-setup_default_browser({ mode: "extension", executablePath: "D:/Browsers/Thorium/thorium.exe" })
+setup_default_browser({
+  mode: "extension",
+  executablePath: "D:/Browsers/ThoriumPortable/ThoriumPortable.exe",
+  profileDirName: "Profile 6"
+})
 setup_default_browser({}) // Show both modes and their current defaults.
 setup_default_browser({ mode: "extension", executablePath: null }) // Restore the built-in choice.
 ```
 
-Use `mode: "launch"` for the browser used with a window or headless. Settings persist for your user account. New instances use the saved executable unless you supply `browser` or `executablePath` at startup. The built-in choices are Edge for launch and Chrome for extension.
+Use `mode: "launch"` for the browser used with a window or headless. Settings persist for your user account. New instances use the saved executable unless you supply `browser` or `executablePath` at startup. For extension mode, `profileDirName` is optional and names the browser profile directory. An explicit profile at startup overrides the saved profile; an explicit browser or executable uses its own settings. The built-in choices are Edge for launch and Chrome for extension.
 
 ## Working with instances
 

@@ -18,6 +18,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 });
 server.setRequestHandler(CallToolRequestSchema, async request => {
   record('call', { hasInstanceId: 'instanceId' in (request.params.arguments ?? {}) }); clearTimeout(timer);
+  if (request.params.name === 'browser_tabs' && config().failTabs) { idle(); return {isError:true,content:[{type:'text',text:'Fixture connection failure'}]}; }
   if (request.params.name === 'fail') { idle(); throw new Error('Fixture failure'); }
   if (request.params.arguments?.delay) await sleep(request.params.arguments.delay);
   if (request.params.name === 'update') {
@@ -26,7 +27,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   }
   idle();
   record('finished');
-  return { content: [{ type: 'text', text: JSON.stringify({ callId: process.env.CODEX_TOOL_CALL_ID, hostEnv: process.env.PW_PROXY_HOST,
+  return { content: [{ type: 'text', text: JSON.stringify({ browserArgs: process.argv.slice(2), callId: process.env.CODEX_TOOL_CALL_ID, hostEnv: process.env.PW_PROXY_HOST,
     path: process.env.PATH, initCwd: process.env.INIT_CWD, npmPrefix: process.env.npm_config_local_prefix, npmPackage: process.env.npm_package_json }) }] };
 });
 process.stdin.once('end', () => { clearTimeout(timer); void server.close(); });

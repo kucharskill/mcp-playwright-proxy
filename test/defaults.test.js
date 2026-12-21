@@ -14,7 +14,7 @@ test('defaults persist across stores, reset per mode and validate complete comma
   assert.deepEqual(await defaults.setup({}), empty);
   const path = resolve('.tmp/custom-browser');
   await Promise.all(['launch', 'extension'].map(mode => defaults.setup({ mode, executablePath: path })));
-  assert.equal(await new BrowserDefaults(directory).get('extension'), path);
+  assert.equal((await new BrowserDefaults(directory).get('extension')).executablePath, path);
   const reset = await defaults.setup({ mode: 'launch', executablePath: null });
   assert.deepEqual(reset.launch, empty.launch);
   assert.equal(reset.extension.configured, true);
@@ -27,9 +27,9 @@ test('defaults persist across stores, reset per mode and validate complete comma
 test('both launch styles use saved paths; explicit selection wins and changes affect new instances', async () => {
   let path = resolve('.tmp/browser-a');
   const calls = [];
-  const manager = new Instances({ defaults: { get: async mode => mode === 'extension' ? resolve('.tmp/extension-browser') : path },
+  const manager = new Instances({ defaults: { get: async mode => ({ executablePath: mode === 'extension' ? resolve('.tmp/extension-browser') : path }) },
     resolve: async () => ({entry: 'fixture', version: '1'}),
-    open: async args => { calls.push(args); return { close: async () => {} }; },
+    open: async args => { calls.push(args); return { close: async () => {}, call: async () => ({ content: [] }) }; },
   });
   try {
     await manager.start({});
@@ -47,4 +47,30 @@ test('both launch styles use saved paths; explicit selection wins and changes af
     assert.equal(executable(calls[4]), resolve('.tmp/explicit-browser'));
     assert.equal(executable(calls[5]), resolve('.tmp/browser-b'));
   } finally { await manager.close(); }
+});
+
+test('saved extension profile persists, resets and is overridden only by explicit startup settings', async t => {
+  await mkdir('.tmp', { recursive: true });
+  const directory = await mkdtemp(resolve('.tmp/browser-profile-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const defaults = new BrowserDefaults(directory);
+  const path = resolve('.tmp/portable-launcher');
+  const saved = await defaults.setup({ mode: 'extension', executablePath: path, profileDirName: 'Profile 6' });
+  assert.equal(saved.extension.profileDirName, 'Profile 6');
+  assert.deepEqual(await new BrowserDefaults(directory).get('extension'), { executablePath: path, profileDirName: 'Profile 6' });
+  for (const input of [{mode:'launch',executablePath:path,profileDirName:'Profile 6'}, {mode:'extension',executablePath:null,profileDirName:'Profile 6'}, {profileDirName:'Profile 6'}]) assert.throws(() => defaultsSchema.parse(input));
+  const calls = [];
+  const manager = new Instances({ defaults, resolve: async () => ({ entry:'fixture',version:'1' }), open:async args => { calls.push(args); return {close:async()=>{},call:async()=>({content:[]})}; } });
+  try {
+    await manager.start({mode:'extension'});
+    await manager.start({mode:'extension',profileDirName:'Profile 2'});
+    await manager.start({mode:'extension',browser:'chrome'});
+    await manager.start({mode:'extension',executablePath:resolve('.tmp/another-browser')});
+    assert.equal(calls[0][calls[0].indexOf('--profile-dir-name')+1],'Profile 6');
+    assert.equal(calls[1][calls[1].indexOf('--profile-dir-name')+1],'Profile 2');
+    assert.ok(!calls[2].includes('--profile-dir-name'));
+    assert.ok(!calls[3].includes('--profile-dir-name'));
+    assert.equal((await defaults.setup({mode:'extension',executablePath:null})).extension.configured,false);
+    assert.equal(await defaults.get('extension'),null);
+  } finally {await manager.close();}
 });
